@@ -23,6 +23,8 @@ venv.bak/
 tmp/
 temp/
 pretrained_stat/
+pretrained_stat_2811_1214/
+logs/
 
 # --- Данные и датасеты (CIFAR-10, ImageNet и т.д.) ---
 data/
