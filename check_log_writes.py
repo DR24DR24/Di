@@ -1,20 +1,20 @@
 """
-check_log_writes.py — строгий AST-чекер стратегии логирования для
+check_log_writes.py - strict AST checker of the logging strategy for
 pretrained_stat.ipynb.
 
-Проверяет, что чтение/запись логов эксперимента идёт ТОЛЬКО через методы
-декоратора `experiment_log`:
+Verifies that reading/writing experiment logs goes ONLY through the methods
+of the experiment_log decorator:
 
-  * запись — через аргумент `log_path`, который подставляет декоратор;
-  * чтение — через `<decorated_func>.read_logs(...)` /
+  * writing - via the log_path argument injected by the decorator;
+  * reading - via <decorated_func>.read_logs(...) /
     `<decorated_func>.get_log_path(...)`.
 
-Запрещает: чтение через glob; ручные пути к логам (pretrained/,
-pretrained_stat/...); свободные вызовы read_logs()/get_log_path();
-файловый I/O по литералу внутри декорированных функций; лишние
-@experiment_log; inline-fallback определения experiment_log.
+Forbids: reading via glob; manual log paths (pretrained/,
+pretrained_stat/...); free calls read_logs()/get_log_path();
+file I/O by literal inside decorated functions; redundant
+@experiment_log; inline-fallback definitions of experiment_log.
 
-Выход: 0 — нарушений нет; 1 — есть нарушения или синтаксические ошибки.
+Exit: 0 - no violations; 1 - violations or syntax errors present.
 """
 
 from __future__ import annotations
@@ -260,62 +260,62 @@ def main() -> int:
         log_path_used |= checker.log_path_used_for()
 
     print("=" * 78)
-    print("check_log_writes.py — AST-чекер стратегии логирования")
+    print("check_log_writes.py - AST checker of the logging strategy")
     print("=" * 78)
 
     if syntax_errors:
-        print("\n[FAIL] Синтаксические ошибки в code-ячейках:")
+        print("\n[FAIL] Syntax errors in code cells:")
         for e in syntax_errors:
             print("  -", e)
     else:
-        print("\n[OK] Синтаксис всех code-ячеек корректен (compile).")
+        print("\n[OK] Syntax of all code cells is correct (compile).")
 
     if issues:
-        print("\n[FAIL] Нарушения стратегии логирования:")
+        print("\n[FAIL] Logging strategy violations:")
         for e in issues:
             print("  -", e)
     else:
-        print("[OK] Нет glob, ручных путей, свободных read_logs/литеральных путей.")
+        print("[OK] No glob, manual paths, free read_logs/literal paths.")
 
     d_names = [n for n, _, _ in decorated]
     dup = {n for n in d_names if d_names.count(n) > 1}
     if sorted(d_names) != sorted(DECORATED_FUNCTIONS) or dup:
-        print("\n[FAIL] Ожидались ровно 3 @experiment_log:",
+        print("\n[FAIL] Exactly 3 @experiment_log were expected:",
               sorted(DECORATED_FUNCTIONS))
-        print("       Найдено:", sorted(d_names), "| дубликаты:", sorted(dup))
+        print("       Found:", sorted(d_names), "| duplicates:", sorted(dup))
     else:
         bad_root = [n for n, r, _ in decorated if not r]
         bad_param = [n for n, _, p in decorated if not p]
         if bad_root or bad_param:
-            print("\n[FAIL] Проблемы контракта декораторов:")
+            print("\n[FAIL] Decorator contract problems:")
             if bad_root:
-                print("  - нет root=RESULTS_DIR у:", bad_root)
+                print("  - missing root=RESULTS_DIR in:", bad_root)
             if bad_param:
-                print("  - нет параметра log_path у:", bad_param)
+                print("  - missing log_path parameter in:", bad_param)
         else:
-            print("[OK] 4 декоратора @experiment_log, у всех root=RESULTS_DIR и log_path найден.")
+            print("[OK] 4 @experiment_log decorators, all have root=RESULTS_DIR and log_path.")
 
     missing_use = DECORATED_FUNCTIONS - log_path_used
     if missing_use:
-        print("[WARN] log_path не используется в теле:", sorted(missing_use))
+        print("[WARN] log_path not used in the body:", sorted(missing_use))
     else:
-        print("[OK] Запись через log_path используется во всех 4 функциях.")
+        print("[OK] Writing via log_path is used in all 4 functions.")
 
     if import_sources != 1:
-        print(f"[FAIL] `from experiment_log import experiment_log` найден {import_sources} раз (ожидалось 1).")
+        print(f"[FAIL] from experiment_log import experiment_log found {import_sources} times (expected 1).")
     else:
-        print("[OK] Импорт `from experiment_log import experiment_log` найден.")
+        print("[OK] Import from experiment_log import experiment_log found.")
 
     if inline_fallbacks:
-        print("[FAIL] Найден inline-fallback experiment_log:", inline_fallbacks)
+        print("[FAIL] Found inline-fallback experiment_log:", inline_fallbacks)
     else:
-        print("[OK] Inline-fallback experiment_log отсутствует.")
+        print("[OK] Inline-fallback experiment_log is absent.")
 
     missing_readers = READERS - read_log_owners
     if missing_readers:
-        print("[WARN] read_logs() не вызывается для:", sorted(missing_readers))
+        print("[WARN] read_logs() is not called for:", sorted(missing_readers))
     else:
-        print("[OK] Чтение идёт через .read_logs() у:", sorted(READERS))
+        print("[OK] Reading goes via .read_logs() for:", sorted(READERS))
 
     failed = bool(syntax_errors or issues) or (
         sorted(d_names) != sorted(DECORATED_FUNCTIONS)
@@ -331,9 +331,9 @@ def main() -> int:
 
     print("\n" + "=" * 78)
     if failed:
-        print("РЕЗУЛЬТАТ: FAIL")
+        print("RESULT: FAIL")
         return 1
-    print("РЕЗУЛЬТАТ: PASS")
+    print("RESULT: PASS")
     return 0
 
 

@@ -18,8 +18,8 @@ LEARNING_RATE_TARGET = 0.001    # RMSProp learning rate for target fine-tuning
 #   False  -> Fine-tuning (all layers trainable, first k initialized from source)
 #   True   -> Feature Extraction (first k layers frozen: requires_grad=False)
 FEATURE_EXTRACTION = True
-# Размер выборки для дообучения (Fine-Tuning), независимо от размера для PC
-FT_SAMPLE_SIZE = 1000   # None -> использовать primary_sample_size (SAMPLE_SIZES[0])
+# Sample size for fine-tuning, independent of the size for PC
+FT_SAMPLE_SIZE = 1000   # None -> use primary_sample_size (SAMPLE_SIZES[0])
 
 # Directory for experiment results (matches notebook name: 'pretrained')
 NOTEBOOK_NAME = "pretrained"

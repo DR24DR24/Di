@@ -1,10 +1,10 @@
 """
-Тестирование вычисления проекционной корреляции (Projection Correlation, PC)
-на парах данных data_20261109_195329_x.csv / data_20261109_195329_y.csv.
+Testing the computation of Projection Correlation (PC)
+on the data pairs data_20261109_195329_x.csv / data_20261109_195329_y.csv.
 
-Использует существующий модуль projection_correlation.py из этого же проекта.
-Результат записывается в текстовый файл pc_test_result_20261109_195329.txt
-и выводится в консоль.
+Uses the existing projection_correlation.py module from the same project.
+The result is written to the text file pc_test_result_20261109_195329.txt
+and printed to the console.
 """
 
 from __future__ import annotations
@@ -18,11 +18,11 @@ import numpy as np
 import pandas as pd
 import torch
 
-# Импорт функции проекционной корреляции из модуля проекта
+# Import the projection correlation function from the project module
 try:
     from projection_correlation import projection_correlation
 except ImportError as exc:
-    print(f"Ошибка импорта projection_correlation: {exc}")
+    print(f"Projection_correlation import error: {exc}")
     sys.exit(1)
 
 
@@ -30,23 +30,23 @@ X_FILE = "data_20261109_195329_x.csv"
 Y_FILE = "data_20261109_195329_y.csv"
 OUT_FILE = "pc_test_result_20261109_195329.txt"
 
-# оличество случайных направлений для приближённого метода онте-арло
+# Number of random directions for the Monte Carlo approximate method
 APPROX_K = 50
 APPROX_SEED = 42
 
 
 def load_csv(path: str) -> np.ndarray:
-    """Загружает CSV-файл в числовой массив numpy."""
+    """Loads a CSV file into a numeric numpy array."""
     if not os.path.isfile(path):
-        raise FileNotFoundError(f"Файл не найден: {path}")
+        raise FileNotFoundError(f"File not found: {path}")
     df = pd.read_csv(path)
     if df.empty:
-        raise ValueError(f"Файл пуст: {path}")
-    # Приводим все столбцы к numeric (ошибки -> NaN)
+        raise ValueError(f"File is empty: {path}")
+    # Convert all columns to numeric (errors -> NaN)
     df = df.apply(pd.to_numeric, errors="coerce")
     if df.isna().any().any():
         bad_cols = [c for c in df.columns if df[c].isna().any()]
-        raise ValueError(f"Нечисловые/пропущенные значения в столбцах {path}: {bad_cols}")
+        raise ValueError(f"Non-numeric/missing values in columns {path}: {bad_cols}")
     return df.to_numpy(dtype=np.float32)
 
 
@@ -56,37 +56,37 @@ def main() -> None:
     y_path = base_dir / Y_FILE
     out_path = base_dir / OUT_FILE
 
-    # 1. Загрузка данных
-    print(f"Загрузка X: {x_path}")
+    # 1. Data loading
+    print(f"Loading X: {x_path}")
     X = load_csv(str(x_path))
-    print(f"Загрузка Y: {y_path}")
+    print(f"Loading Y: {y_path}")
     Y = load_csv(str(y_path))
 
     print(f"X shape: {X.shape}")
     print(f"Y shape: {Y.shape}")
 
-    # 2. Валидация совпадения количества образцов
+    # 2. Validate that the number of samples matches
     if X.shape[0] != Y.shape[0]:
         raise ValueError(
-            f"Количество строк не совпадает: X={X.shape[0]}, Y={Y.shape[0]}"
+            f"Row counts do not match: X={X.shape[0]}, Y={Y.shape[0]}"
         )
 
     n_samples = X.shape[0]
-    print(f"оличество образцов: n={n_samples}")
+    print(f"Number of samples: n={n_samples}")
 
-    # 3. ычисление проекционной корреляции
+    # 3. Compute the projection correlation
     X_t = torch.as_tensor(X, dtype=torch.float32)
     Y_t = torch.as_tensor(Y, dtype=torch.float32)
 
-    # 3a. Точный метод (exact) — используется когда n <= 1000
+    # 3a. Exact method - used when n <= 1000
     pc_exact = projection_correlation(X_t, Y_t, mode="exact")
     print(f"Projection Correlation PC_exact(X, Y) = {pc_exact:.6f}")
 
-    # 3b. риближённый метод онте-арло (approximate)
+    # 3b. Monte Carlo approximate method (approximate)
     pc_approx = projection_correlation(X_t, Y_t, mode="approximate", K=APPROX_K, seed=APPROX_SEED)
     print(f"Projection Correlation PC_approx(X, Y) = {pc_approx:.6f} (K={APPROX_K}, seed={APPROX_SEED})")
 
-    # 4. апись результатов в файл
+    # 4. Write the results to a file
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     lines = [
         "Projection Correlation Test Results",
@@ -103,7 +103,7 @@ def main() -> None:
         "",
     ]
     out_path.write_text("\n".join(lines), encoding="utf-8")
-    print(f"езультат записан в: {out_path}")
+    print(f"Result written to: {out_path}")
 
 if __name__ == "__main__":
     main()

@@ -1,18 +1,18 @@
 """
 pc_statistics.py
 ================
-Вычисление статистик PC/IPC согласно pc_stat.txt на основе логов
-run_stage1_pretraining (файл pc_ipc_layer_profiles.csv).
+Computation of PC/IPC statistics per pc_stat.txt based on the logs of
+run_stage1_pretraining (file pc_ipc_layer_profiles.csv).
 
-Обозначения (согласно pc_stat.txt):
-    r — номер запуска (LR × seed); здесь r = 1 (один запуск).
-    t — эпоха.
-    i — номер слоя,  L — число слоёв.
-    b — номер bootstrap-выборки (в данной реализации b = индекс репликации),
-        B — количество bootstrap-повторений (num_replications).
+Notation (per pc_stat.txt):
+    r - run number (LR x seed); here r = 1 (single run).
+    t - epoch.
+    i - layer index,  L - number of layers.
+    b - bootstrap sample index (in this implementation b = replication index),
+        B - number of bootstrap repetitions (num_replications).
 
-Все статистики считаются по каждой эпохе t отдельно из уже сохранённого
-CSV-файла pc_ipc_layer_profiles.csv (переобучения модели не требует).
+All statistics are computed for each epoch t separately from the already saved
+CSV file pc_ipc_layer_profiles.csv (does not require model retraining).
 """
 
 from __future__ import annotations
@@ -28,14 +28,14 @@ import numpy as np
 
 
 def short_hash_from_params(params: Dict[str, Any]) -> str:
-    """Тот же короткий хеш (до 8 алfanumerичных символов), что в блокноте:
+    """Same short hash (up to 8 alphanumeric characters) as in the notebook:
     sha256(json.dumps(params, sort_keys=True))[:8]."""
     param_str = json.dumps(params, sort_keys=True)
     return hashlib.sha256(param_str.encode("utf-8")).hexdigest()[:8]
 
 
 def _layer_names_from_csv_fieldnames(fieldnames: List[str]) -> List[str]:
-    """Извлекает имена слоёв из заголовков CSV: pc_<layer>, ipc_<layer>."""
+    """Extracts layer names from CSV headers: pc_<layer>, ipc_<layer>."""
     layers: List[str] = []
     for fn in fieldnames:
         if fn.startswith("pc_"):
@@ -46,9 +46,9 @@ def _layer_names_from_csv_fieldnames(fieldnames: List[str]) -> List[str]:
 
 
 def load_pc_ipc_csv(csv_path: str) -> Dict[str, Any]:
-    """Загружает pc_ipc_layer_profiles.csv.
+    """Loads pc_ipc_layer_profiles.csv.
 
-    Возвращает:
+    Returns:
         {
             'fieldnames': [...],
             'layer_names': [...],
@@ -114,7 +114,7 @@ def load_pc_ipc_csv(csv_path: str) -> Dict[str, Any]:
 
 
 def _rankdata(values: List[float]) -> List[float]:
-    """Ранги с учётом связей (средний ранг для равных значений)."""
+    """Ranks with ties handling (average rank for equal values)."""
     n = len(values)
     sorted_pairs = sorted((v, idx) for idx, v in enumerate(values))
     ranks = [0.0] * n
@@ -131,7 +131,7 @@ def _rankdata(values: List[float]) -> List[float]:
 
 
 def _spearman(x: List[float], y: List[float]) -> Optional[float]:
-    """Спирменова корреляция (Pearson на рангах)."""
+    """Spearman correlation (Pearson on ranks)."""
     n = len(x)
     if n < 2:
         return None
@@ -148,7 +148,7 @@ def _spearman(x: List[float], y: List[float]) -> Optional[float]:
 
 
 def _pearson(x: List[float], y: List[float]) -> Optional[float]:
-    """Обычная (линейная) корреляция Пирсона."""
+    """Ordinary (linear) Pearson correlation."""
     n = len(x)
     if n < 2:
         return None
@@ -193,7 +193,7 @@ def compute_epoch_statistics(
     ipc_by_layer: Dict[str, List[float]],
     layer_names: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
-    """Статистики pc_stat.txt для одной эпохи t."""
+    """pc_stat.txt statistics for a single epoch t."""
     if layer_names is None:
         layer_names = list(pc_by_layer.keys())
     L = len(layer_names)
@@ -204,7 +204,7 @@ def compute_epoch_statistics(
     if B == 0 or L == 0:
         return _empty_epoch_stats(layer_names)
 
-    # Матрицы [b][i]
+    # Matrices [b][i]
     pc_matrix: List[List[float]] = []
     ipc_matrix: List[List[float]] = []
     for b in range(B):
@@ -218,7 +218,7 @@ def compute_epoch_statistics(
         pc_matrix.append(pc_row)
         ipc_matrix.append(ipc_row)
 
-    # --- §2: Общий уровень по слоям ---
+    # --- Section 2: Overall level across layers ---
     mu_pc_per_b = [float(np.mean(row)) for row in pc_matrix]
     mu_ipc_per_b = [float(np.mean(row)) for row in ipc_matrix]
     mu_pc = float(np.mean(mu_pc_per_b))
@@ -226,14 +226,14 @@ def compute_epoch_statistics(
     mu_ipc = float(np.mean(mu_ipc_per_b))
     se_mu_ipc = float(np.std(mu_ipc_per_b, ddof=0))
 
-    # --- §3: Центрированный межслойный профиль ---
+    # --- Section 3: Centered interlayer profile ---
     delta_pc_matrix: List[List[float]] = []
     delta_ipc_matrix: List[List[float]] = []
     for b in range(B):
         delta_pc_matrix.append([pc_matrix[b][i] - mu_pc_per_b[b] for i in range(L)])
         delta_ipc_matrix.append([ipc_matrix[b][i] - mu_ipc_per_b[b] for i in range(L)])
 
-    # Средние и SE по слоям + ошибки разности относительно слоя с максимальным PC
+    # Per-layer means and SE + difference errors relative to the layer with maximum PC
     mean_pc_per_layer = [
         float(np.mean([pc_matrix[b][i] for b in range(B)])) for i in range(L)
     ]
@@ -276,7 +276,7 @@ def compute_epoch_statistics(
             "se_vs_max_pc": se_vs_max,
         }
 
-    # --- §4: Межслойный разброс ---
+    # --- Section 4: Interlayer spread ---
     S_pc_per_b = [
         float(np.sqrt(np.mean([d ** 2 for d in row]))) for row in delta_pc_matrix
     ]
@@ -288,11 +288,11 @@ def compute_epoch_statistics(
     S_ipc = float(np.mean(S_ipc_per_b))
     se_S_ipc = float(np.std(S_ipc_per_b, ddof=0))
 
-    # --- §7: Согласованность профилей PC и IPC (Пирсон и Спирмен) ---
+    # --- Section 7: Consistency of PC and IPC profiles (Pearson and Spearman) ---
     pearson_pc_ipc = _pearson(mean_pc_per_layer, mean_ipc_per_layer)
     rho_pc_ipc = _spearman(mean_pc_per_layer, mean_ipc_per_layer)
 
-    # --- §8–§10: Расстояние между соседними слоями ---
+    # --- Sections 8-10: Distance between adjacent layers ---
     per_boundary: Dict[str, Dict[str, Optional[float]]] = {}
     for i in range(L - 1):
         boundary_key = f"{layer_names[i]}->{layer_names[i + 1]}"
@@ -343,7 +343,7 @@ def compute_statistics_report(
     params: Optional[Dict[str, Any]] = None,
     detailed_per_epoch: bool = False,
 ) -> Dict[str, Any]:
-    """Полный отчёт по всем эпохам из CSV."""
+    """Full report over all epochs from CSV."""
     data = load_pc_ipc_csv(csv_path)
     layer_names = data["layer_names"]
     epochs = data["epochs"]
@@ -359,16 +359,16 @@ def compute_statistics_report(
         pc_by_layer = {l: rep[l]["pc"] for l in layer_names if l in rep}
         ipc_by_layer = {l: rep[l]["ipc"] for l in layer_names if l in rep}
         stats = compute_epoch_statistics(pc_by_layer, ipc_by_layer, layer_names=layer_names)
-        # Статистики считаются для ВСЕХ эпох (не только опорных) —
-        # по одной строке на эпоху в итоговом отчёте.
+        # Statistics are computed for ALL epochs (not only reference ones) -
+        # one row per epoch in the final report.
         epoch_stats[str(ep)] = stats
 
     return {
         "spec": "pc_stat.txt",
         "note": (
-            "r = 1 (один запуск); b = индекс репликации (bootstrap-выборка); "
-            "B = num_replications; t = эпоха; i = слой; L = число слоёв. "
-            "std вычисляется как np.std (ddof=0)."
+            "r = 1 (single run); b = replication index (bootstrap sample); "
+            "B = num_replications; t = epoch; i = layer; L = number of layers. "
+            "std is computed as np.std (ddof=0)."
         ),
         "params": params or {},
         "csv_path": csv_path,
@@ -391,7 +391,7 @@ def _fmt(v: Optional[float], fmt: str = ".4f") -> str:
 
 
 def _agg(values: List[Optional[float]]) -> Optional[float]:
-    """Среднее по списку, игнорируя None."""
+    """Mean over a list, ignoring None."""
     vals = [v for v in values if v is not None]
     if not vals:
         return None
@@ -402,7 +402,7 @@ def format_legend(
     layer_names: Optional[List[str]] = None,
     bounds: Optional[List[str]] = None,
 ) -> List[str]:
-    """Форматирует расшифровку всех обозначений колонок отчёта (§2–§10 pc_stat.txt)."""
+    """Formats the legend for all report column notations (Sections 2-10 of pc_stat.txt)."""
     if layer_names is None:
         layer_names = ["conv1", "conv2", "conv3", "conv4", "conv5", "conv6"]
     if bounds is None:
@@ -410,84 +410,84 @@ def format_legend(
 
     lines: List[str] = []
     lines.append("=" * 130)
-    lines.append("РАСШИФРОВКА ОБОЗНАЧЕНИЙ МЕТРИК ОТЧЁТА (согласно pc_stat.txt)")
+    lines.append("REPORT METRIC NOTATION LEGEND (per pc_stat.txt)")
     lines.append("=" * 130)
-    lines.append("Формат значений в таблице: <оценка> +/- <SE>, где SE — стандартная ошибка по bootstrap-выборкам (B = 10).")
-    lines.append("Базовые индексы: r = 1 (номер запуска); t = эпоха; i = слой (1..L); b = индекс bootstrap-выборки (1..B).")
-    lines.append("PC_i(t)  — Projection Correlation (проекционная корреляция) слоя i на эпохе t.")
-    lines.append("IPC_i(t) — Inverse Projection Correlation (обратная проекционная корреляция) слоя i на эпохе t.")
+    lines.append("Value format in the table: <estimate> +/- <SE>, where SE is the standard error over bootstrap samples (B = 10).")
+    lines.append("Base indices: r = 1 (run number); t = epoch; i = layer (1..L); b = bootstrap sample index (1..B).")
+    lines.append("PC_i(t)  - Projection Correlation of layer i at epoch t.")
+    lines.append("IPC_i(t) - Inverse Projection Correlation of layer i at epoch t.")
     lines.append("")
-    lines.append("1. Сводные метрики общего уровня, разброса и согласованности сети:")
-    lines.append("   t                  : Номер эпохи претренирования Stage 1 (source pretraining epoch).")
-    lines.append("   mu_PC              : Общий средний уровень PC по всем слоям сети: mu_PC = (1/L) * sum(PC_i) (значение +/- SE).")
-    lines.append("   mu_IPC             : Общий средний уровень IPC по всем слоям сети: mu_IPC = (1/L) * sum(IPC_i) (значение +/- SE).")
-    lines.append("   S_PC               : Межслойный разброс PC: выборочное стандартное отклонение профиля по слоям,")
-    lines.append("                        S_PC = sqrt((1/L) * sum((PC_i - mu_PC)^2)) (значение +/- SE).")
-    lines.append("   S_IPC              : Межслойный разброс IPC: выборочное стандартное отклонение профиля по слоям,")
-    lines.append("                        S_IPC = sqrt((1/L) * sum((IPC_i - mu_IPC)^2)) (значение +/- SE).")
-    lines.append("   rho                : Коэффициент ранговой корреляции Спирмена между профилями PC и IPC:")
-    lines.append("                        rho = Spearman(PC, IPC). Оценивает согласованность ранжирования слоёв.")
-    lines.append("   mean_dPC           : Среднее значение центрированного профиля PC по всем слоям (теоретически 0 +/- SE).")
-    lines.append("   mean_dIPC          : Среднее значение центрированного профиля IPC по всем слоям (теоретически 0 +/- SE).")
-    lines.append("   mean_D_PC          : Среднее абсолютное межслойное расстояние по PC: среднее |PC_{i+1} - PC_i| по всем границам (значение +/- SE).")
-    lines.append("   mean_Q_PC          : Средняя разрешающая способность переходов по PC: среднее Q_PC = D_PC / SE_delta_PC.")
-    lines.append("   mean_D_IPC         : Среднее абсолютное межслойное расстояние по IPC: среднее |IPC_{i+1} - IPC_i| по всем границам (значение +/- SE).")
-    lines.append("   mean_Q_IPC         : Средняя разрешающая способность переходов по IPC: среднее Q_IPC = D_IPC / SE_delta_IPC.")
+    lines.append("1. Summary metrics of overall level, spread and network consistency:")
+    lines.append("   t                  : Stage 1 (source) pretraining epoch number.")
+    lines.append("   mu_PC              : Overall mean PC level across all network layers: mu_PC = (1/L) * sum(PC_i) (value +/- SE).")
+    lines.append("   mu_IPC             : Overall mean IPC level across all network layers: mu_IPC = (1/L) * sum(IPC_i) (value +/- SE).")
+    lines.append("   S_PC               : Interlayer PC spread: sample standard deviation of the per-layer profile,")
+    lines.append("                        S_PC = sqrt((1/L) * sum((PC_i - mu_PC)^2)) (value +/- SE).")
+    lines.append("   S_IPC              : Interlayer IPC spread: sample standard deviation of the per-layer profile,")
+    lines.append("                        S_IPC = sqrt((1/L) * sum((IPC_i - mu_IPC)^2)) (value +/- SE).")
+    lines.append("   rho                : Spearman rank correlation coefficient between PC and IPC profiles:")
+    lines.append("                        rho = Spearman(PC, IPC). Measures consistency of layer ranking.")
+    lines.append("   mean_dPC           : Mean of the centered PC profile over all layers (theoretically 0 +/- SE).")
+    lines.append("   mean_dIPC          : Mean of the centered IPC profile over all layers (theoretically 0 +/- SE).")
+    lines.append("   mean_D_PC          : Mean absolute interlayer distance for PC: mean |PC_{i+1} - PC_i| over all boundaries (value +/- SE).")
+    lines.append("   mean_Q_PC          : Mean resolution capability of PC transitions: mean Q_PC = D_PC / SE_delta_PC.")
+    lines.append("   mean_D_IPC         : Mean absolute interlayer distance for IPC: mean |IPC_{i+1} - IPC_i| over all boundaries (value +/- SE).")
+    lines.append("   mean_Q_IPC         : Mean resolution capability of IPC transitions: mean Q_IPC = D_IPC / SE_delta_IPC.")
     lines.append("")
-    lines.append("2. Центрированные профили delta по отдельным слоям (отклонение слоя от среднего по сети, d_i = Val_i - mu):")
+    lines.append("2. Centered delta profiles per layer (layer deviation from the network mean, d_i = Val_i - mu):")
     for layer in layer_names:
-        lines.append(f"   dPC_{layer:<15}: Центрированное значение PC слоя {layer}: dPC = PC_{layer} - mu_PC (значение +/- SE).")
-        lines.append(f"   dIPC_{layer:<14}: Центрированное значение IPC слоя {layer}: dIPC = IPC_{layer} - mu_IPC (значение +/- SE).")
+        lines.append(f"   dPC_{layer:<15}: Centered PC value of layer {layer}: dPC = PC_{layer} - mu_PC (value +/- SE).")
+        lines.append(f"   dIPC_{layer:<14}: Centered IPC value of layer {layer}: dIPC = IPC_{layer} - mu_IPC (value +/- SE).")
     lines.append("")
-    lines.append("3. Межслойные расстояния D и разрешающая способность Q между соседними слоями:")
-    lines.append("   (В таблице границы обозначаются со стрелкой convX->convY или дефисом convX-convY):")
+    lines.append("3. Interlayer distances D and resolution capability Q between adjacent layers:")
+    lines.append("   (In the table, boundaries are denoted with an arrow convX->convY or a hyphen convX-convY):")
     for b in bounds:
         b_dash = b.replace("->", "-")
         l1, l2 = b.split("->") if "->" in b else b.split("-")
-        lines.append(f"   D_PC_{b_dash:<14}: Абсолютное расстояние по PC между {l1} и {l2}: D = |PC_{l2} - PC_{l1}| (значение +/- SE).")
-        lines.append(f"   Q_PC_{b_dash:<14}: Разрешающая способность перехода {b} по PC: Q = D_PC / SE_delta_PC.")
-        lines.append(f"   D_IPC_{b_dash:<13}: Абсолютное расстояние по IPC между {l1} и {l2}: D = |IPC_{l2} - IPC_{l1}| (значение +/- SE).")
-        lines.append(f"   Q_IPC_{b_dash:<13}: Разрешающая способность перехода {b} по IPC: Q = D_IPC / SE_delta_IPC.")
+        lines.append(f"   D_PC_{b_dash:<14}: Absolute PC distance between {l1} and {l2}: D = |PC_{l2} - PC_{l1}| (value +/- SE).")
+        lines.append(f"   Q_PC_{b_dash:<14}: Resolution capability of transition {b} for PC: Q = D_PC / SE_delta_PC.")
+        lines.append(f"   D_IPC_{b_dash:<13}: Absolute IPC distance between {l1} and {l2}: D = |IPC_{l2} - IPC_{l1}| (value +/- SE).")
+        lines.append(f"   Q_IPC_{b_dash:<13}: Resolution capability of transition {b} for IPC: Q = D_IPC / SE_delta_IPC.")
     lines.append("=" * 130)
     return lines
 
 
 def format_report(report: Dict[str, Any], detailed_per_epoch: bool = False) -> str:
-    """Человекочитаемый текстовый отчёт: одна строка на эпоху со всеми метриками.
+    """Human-readable text report: one row per epoch with all metrics.
 
-    Если detailed_per_epoch=True, добавляет подробную детализацию по каждой эпохе
-    (§2–§10) после компактной таблицы.
+    If detailed_per_epoch=True, adds detailed per-epoch breakdown
+    (Sections 2-10) after the compact table.
     """
     lines: List[str] = []
     layer_names: List[str] = report["layer_names"]
     epochs: List[int] = report["epochs"]
 
     lines.append("=" * 78)
-    lines.append("СТАТИСТИКА PC/IPC согласно pc_stat.txt")
+    lines.append("PC/IPC STATISTICS per pc_stat.txt")
     lines.append("=" * 78)
-    lines.append(f"Обозначения: r = 1 (один запуск); t = эпоха; i = слой; L = {report['n_layers']};")
-    lines.append(f"             b = индекс репликации (bootstrap-выборка); B = {report['n_replications']}.")
-    lines.append(f"Слои: {', '.join(layer_names)}")
-    lines.append(f"Эпохи: {epochs}")
+    lines.append(f"Notation: r = 1 (single run); t = epoch; i = layer; L = {report['n_layers']};")
+    lines.append(f"             b = replication index (bootstrap sample); B = {report['n_replications']}.")
+    lines.append(f"Layers: {', '.join(layer_names)}")
+    lines.append(f"Epochs: {epochs}")
     if report.get("params"):
         lines.append("")
-        lines.append("Параметры запуска:")
+        lines.append("Launch parameters:")
         for k in sorted(report["params"].keys()):
             lines.append(f"  {k}: {report['params'][k]}")
     lines.append("")
 
-    # ---- Одна строка на эпоху -------------------------------------------
+    # ---- One row per epoch -------------------------------------------
     lines.append("-" * 130)
-    lines.append("Одна строка на эпоху (все статистики pc_stat.txt)")
+    lines.append("One row per epoch (all pc_stat.txt statistics)")
     lines.append("-" * 130)
 
     def _fmt_pm(val, se, se_fmt=".4f"):
-        """Формат: value +/- SE в одном поле."""
+        """Format: value +/- SE in a single field."""
         if val is None or se is None:
             return "n/a +/- n/a"
         return f"{_fmt(val):>7} +/- {_fmt(se, se_fmt):>7}"
 
-    # Base header — только имена показателей (без SE_)
+    # Base header - metric names only (without SE_)
     header_parts = [
         f"{'t':>4} | ",
         f"{'mu_PC':>19} | ",
@@ -503,14 +503,14 @@ def format_report(report: Dict[str, Any], detailed_per_epoch: bool = False) -> s
         f"{'mean_Q_IPC':>19} | ",
     ]
 
-    # Per-layer columns (§3 detailed) — только имена показателей
+    # Per-layer columns (Section 3 detailed) - metric names only
     for layer in layer_names:
         header_parts.append(
             f"{'dPC_' + layer:>19} | "
             f"{'dIPC_' + layer:>19} | "
         )
 
-    # Per-boundary columns (§8–§10 detailed) — только имена показателей
+    # Per-boundary columns (Sections 8-10 detailed) - metric names only
     first_epoch_stats = report["epoch_stats"][str(epochs[0])]
     for boundary in sorted(first_epoch_stats["per_boundary"].keys()):
         header_parts.append(
@@ -523,23 +523,23 @@ def format_report(report: Dict[str, Any], detailed_per_epoch: bool = False) -> s
     header = "".join(header_parts)
 
 
-    # ---- Русский заголовок (над английским) -------------------------------
+    # ---- Localized header (above English) -------------------------------
     def _rlabel(label):
         return label.rjust(19)
 
     russian_parts = [
         '' + _rlabel('t') + ' | ',
-        '' + _rlabel('СРЕДНЕЕ PC') + ' | ',
-        '' + _rlabel('СРЕДНЕЕ IPC') + ' | ',
+        '' + _rlabel('MEAN PC') + ' | ',
+        '' + _rlabel('MEAN IPC') + ' | ',
         '' + _rlabel('S PC') + ' | ',
         '' + _rlabel('S IPC') + ' | ',
-        '' + _rlabel('КОРРЕЛЯЦИЯ') + ' | ',
-        '' + _rlabel('СРЕДНЕЕ d(PC)') + ' | ',
-        '' + _rlabel('СРЕДНЕЕ d(IPC)') + ' | ',
-        '' + _rlabel('СРЕДНЕЕ D(PC)') + ' | ',
-        '' + _rlabel('СРЕДНЕЕ Q(PC)') + ' | ',
-        '' + _rlabel('СРЕДНЕЕ D(IPC)') + ' | ',
-        '' + _rlabel('СРЕДНЕЕ Q(IPC)') + ' | ',
+        '' + _rlabel('CORRELATION') + ' | ',
+        '' + _rlabel('MEAN d(PC)') + ' | ',
+        '' + _rlabel('MEAN d(IPC)') + ' | ',
+        '' + _rlabel('MEAN D(PC)') + ' | ',
+        '' + _rlabel('MEAN Q(PC)') + ' | ',
+        '' + _rlabel('MEAN D(IPC)') + ' | ',
+        '' + _rlabel('MEAN Q(IPC)') + ' | ',
     ]
     for layer in layer_names:
         russian_parts.append('' + _rlabel('d(PC)_' + layer) + ' | ')
@@ -604,36 +604,36 @@ def format_report(report: Dict[str, Any], detailed_per_epoch: bool = False) -> s
         lines.append("".join(row_parts))
     lines.append("")
 
-    # ---- Подробная детализация по эпохам ---------------------------------
+    # ---- Detailed per-epoch breakdown ---------------------------------
     if detailed_per_epoch:
         for ep in epochs:
             st = report["epoch_stats"][str(ep)]
             lines.append("=" * 78)
-            lines.append(f"Эпоха t = {ep} — подробно")
+            lines.append(f"Epoch t = {ep} - detailed")
             lines.append("=" * 78)
 
             lines.append("")
-            lines.append("§2 Общий уровень по слоям (среднее и SE по репликациям):")
+            lines.append("Section 2: Overall level across layers (mean and SE over replications):")
             lines.append(
                 f"  mu_PC    = {_fmt(st['mu_pc']):>10}   SE_mu_PC = {_fmt(st['se_mu_pc'])}")
             lines.append(
                 f"  mu_IPC   = {_fmt(st['mu_ipc']):>10}   SE_mu_IPC = {_fmt(st['se_mu_ipc'])}")
 
             lines.append("")
-            lines.append("§4 Межслойный разброс:")
+            lines.append("Section 4: Interlayer spread:")
             lines.append(
                 f"  S_PC     = {_fmt(st['S_pc']):>10}   SE_S_PC  = {_fmt(st['se_S_pc'])}")
             lines.append(
                 f"  S_IPC    = {_fmt(st['S_ipc']):>10}   SE_S_IPC = {_fmt(st['se_S_ipc'])}")
 
             lines.append("")
-            lines.append("§7 Согласованность ранжирования (Спирмен):")
+            lines.append("Section 7: Ranking consistency (Spearman):")
             lines.append(f"  rho_PC,IPC = {_fmt(st['rho_pc_ipc'], '.4f')}")
 
             lines.append("")
-            lines.append("§3 Центрированный межслойный профиль (по слоям):")
+            lines.append("Section 3: Centered interlayer profile (per layer):")
             lines.append(
-                f"  {'слой':<12} | {'delta_PC':>10} {'SE_delta_PC':>10} | "
+                f"  {'layer':<12} | {'delta_PC':>10} {'SE_delta_PC':>10} | "
                 f"{'delta_IPC':>10} {'SE_delta_IPC':>10}"
             )
             lines.append("  " + "-" * 56)
@@ -645,9 +645,9 @@ def format_report(report: Dict[str, Any], detailed_per_epoch: bool = False) -> s
                 )
 
             lines.append("")
-            lines.append("§8–§10 Расстояние между соседними слоями и Q:")
+            lines.append("Sections 8-10: Distance between adjacent layers and Q:")
             lines.append(
-                f"  {'граница':<18} | {'D_PC':>8} {'SE_dPC':>8} {'Q_PC':>8} | "
+                f"  {'boundary':<18} | {'D_PC':>8} {'SE_dPC':>8} {'Q_PC':>8} | "
                 f"{'D_IPC':>8} {'SE_dIPC':>8} {'Q_IPC':>8}"
             )
             lines.append("  " + "-" * 70)
@@ -660,14 +660,14 @@ def format_report(report: Dict[str, Any], detailed_per_epoch: bool = False) -> s
                 )
             lines.append("")
 
-    # ---- Расшифровка обозначений метрик отчёта (§2–§10 pc_stat.txt) ------
+    # ---- Legend of report metric notations (Sections 2-10 of pc_stat.txt) ------
     first_epoch_stats = report["epoch_stats"][str(epochs[0])]
     bounds = sorted(first_epoch_stats.get("per_boundary", {}).keys())
     lines.extend(format_legend(layer_names=layer_names, bounds=bounds))
     lines.append("")
 
     lines.append("=" * 78)
-    lines.append("Конец отчёта.")
+    lines.append("End of report.")
     lines.append("=" * 78)
     return "\n".join(lines)
 
@@ -678,8 +678,8 @@ def save_report(
     basename: str = "pc_statistics_report",
     detailed_per_epoch: bool = False,
 ) -> Dict[str, str]:
-    """Сохраняет отчёт в log_dir: .txt и .json.
-    При одинаковых параметрах (одинаковый log_dir) файлы перезаписываются."""
+    """Saves the report to log_dir: .txt and .json.
+    With identical parameters (same log_dir) the files are overwritten."""
     os.makedirs(log_dir, exist_ok=True)
     txt_path = os.path.join(log_dir, f"{basename}.txt")
     json_path = os.path.join(log_dir, f"{basename}.json")
@@ -703,7 +703,7 @@ def compute_and_save(
     basename: str = "pc_statistics_report",
     detailed_per_epoch: bool = False,
 ) -> Dict[str, Any]:
-    """Удобная точка входа: загрузить CSV, посчитать статистики, распечатать, сохранить."""
+    """Convenience entry point: load CSV, compute statistics, print, save."""
     if csv_path is None:
         csv_path = os.path.join(log_dir, "pc_ipc_layer_profiles.csv")
 
@@ -718,22 +718,22 @@ def compute_and_save(
                         detailed_per_epoch=detailed_per_epoch)
 
     print(paths["text"])
-    print(f"\nPC-статистика сохранена: {paths['txt_path']}")
-    print(f"PC-статистика (JSON):    {paths['json_path']}")
+    print(f"\nPC statistics saved: {paths['txt_path']}")
+    print(f"PC statistics (JSON):    {paths['json_path']}")
 
     return {"report": report, "txt_path": paths["txt_path"],
             "json_path": paths["json_path"], "text": paths["text"]}
 
 
 # =============================================================================
-# Расчёт матриц ковариации PC и IPC по эпохам (запись матрицы в строку)
+# Computation of PC and IPC covariance matrices per epoch (matrix written to a row)
 # =============================================================================
 
 def compute_pc_ipc_covariance(
     csv_path: str,
     ddof: int = 0,
 ) -> Dict[str, Any]:
-    """Вычисляет матрицы ковариации слоёв для исходных PC и для IPC по бутстрап-выборкам для каждой эпохи."""
+    """Computes per-epoch interlayer covariance matrices for original PC and for IPC over bootstrap samples."""
     data = load_pc_ipc_csv(csv_path)
     layers = data["layer_names"]
     epochs = data["epochs"]
@@ -749,7 +749,7 @@ def compute_pc_ipc_covariance(
         mat_ipc = np.array([reps_dict[l]["ipc"] for l in layers], dtype=float).T  # (B, L)
         B = mat_pc.shape[0]
 
-        # Ковариационная матрица для исходных PC (L x L)
+        # Covariance matrix for original PC (L x L)
         cov_pc = np.cov(mat_pc, rowvar=False, ddof=ddof)
         var_mu_pc = float(np.sum(cov_pc) / (L * L))
         se_mu_pc = float(np.sqrt(max(0.0, var_mu_pc)))
@@ -770,7 +770,7 @@ def compute_pc_ipc_covariance(
             "n_replications": B,
         }
 
-        # Ковариационная матрица для IPC (L x L)
+        # Covariance matrix for IPC (L x L)
         cov_ipc = np.cov(mat_ipc, rowvar=False, ddof=ddof)
         var_mu_ipc = float(np.sum(cov_ipc) / (L * L))
         se_mu_ipc = float(np.sqrt(max(0.0, var_mu_ipc)))
@@ -803,7 +803,7 @@ def compute_pc_ipc_covariance(
 
 
 def format_covariance_report(cov_data: Dict[str, Any]) -> str:
-    """Форматирует отчёт по матрицам ковариации PC и IPC: запись каждой матрицы в строку на эпоху."""
+    """Formats the covariance-matrix report: each matrix written to one row per epoch."""
     lines: List[str] = []
     layers = cov_data["layer_names"]
     L = cov_data["n_layers"]
@@ -812,20 +812,20 @@ def format_covariance_report(cov_data: Dict[str, Any]) -> str:
     B = cov_data["pc"][str(epochs[0])]["n_replications"] if epochs else 0
 
     lines.append("=" * 130)
-    lines.append("ОТЧЁТ: МЕЖСЛОЙНЫЕ МАТРИЦЫ КОВАРИАЦИИ PC И IPC ПО ЭПОХАМ (по bootstrap-выборкам)")
+    lines.append("REPORT: INTERLAYER COVARIANCE MATRICES OF PC AND IPC BY EPOCH (over bootstrap samples)")
     lines.append("=" * 130)
-    lines.append(f"Слои: {', '.join(layers)} (L = {L});  Размер каждой матрицы: {L}x{L} = {L*L} элементов")
-    lines.append(f"Число bootstrap-репликаций: B = {B};  Степень свободы: ddof = {ddof}")
-    lines.append(f"Эпохи: {epochs}")
+    lines.append(f"Layers: {', '.join(layers)} (L = {L});  Size of each matrix: {L}x{L} = {L*L} elements")
+    lines.append(f"Number of bootstrap replications: B = {B};  Degrees of freedom: ddof = {ddof}")
+    lines.append(f"Epochs: {epochs}")
     lines.append("")
-    lines.append("Теоретическая связь матриц ковариации с погрешностями общего уровня:")
+    lines.append("Theoretical relation of covariance matrices to overall-level uncertainties:")
     lines.append("  Var(mu_PC)  = (1 / L^2) * sum_{i=1}^L sum_{j=1}^L Cov(PC_i, PC_j)   ==>  SE(mu_PC)  = sqrt(Var(mu_PC))")
     lines.append("  Var(mu_IPC) = (1 / L^2) * sum_{i=1}^L sum_{j=1}^L Cov(IPC_i, IPC_j) ==>  SE(mu_IPC) = sqrt(Var(mu_IPC))")
     lines.append("")
 
-    # --- 1. Матрица ковариации PC в одну строку для каждой эпохи ---
+    # --- 1. PC covariance matrix as one row per epoch ---
     lines.append("-" * 130)
-    lines.append(f"1. Матрица ковариации исходных PC в строку для каждой эпохи (векторный вид: все {L*L} элементов):")
+    lines.append(f"1. Covariance matrix of original PC as a row per epoch (vector view: all {L*L} elements):")
     lines.append("-" * 130)
     for ep in epochs:
         st = cov_data["pc"][str(ep)]
@@ -836,9 +836,9 @@ def format_covariance_report(cov_data: Dict[str, Any]) -> str:
         )
     lines.append("")
 
-    # --- 2. Матрица ковариации IPC в одну строку для каждой эпохи ---
+    # --- 2. IPC covariance matrix as one row per epoch ---
     lines.append("-" * 130)
-    lines.append(f"2. Матрица ковариации IPC в строку для каждой эпохи (векторный вид: все {L*L} элементов):")
+    lines.append(f"2. Covariance matrix of IPC as a row per epoch (vector view: all {L*L} elements):")
     lines.append("-" * 130)
     for ep in epochs:
         st = cov_data["ipc"][str(ep)]
@@ -849,7 +849,7 @@ def format_covariance_report(cov_data: Dict[str, Any]) -> str:
         )
     lines.append("")
 
-    # --- 3. Таблица ковариаций пар слоёв для PC (уникальные пары i <= j) ---
+    # --- 3. Table of layer-pair covariances for PC (unique pairs i <= j) ---
     unique_pairs = []
     for i in range(L):
         for j in range(i, L):
@@ -865,7 +865,7 @@ def format_covariance_report(cov_data: Dict[str, Any]) -> str:
     tbl_header = "".join(header_cols)
 
     lines.append("-" * 130)
-    lines.append(f"3. Таблица ковариаций пар слоёв исходных PC в одну строку на эпоху (уникальные пары i <= j):")
+    lines.append(f"3. Table of layer-pair covariances for original PC as a row per epoch (unique pairs i <= j):")
     lines.append("-" * 130)
     lines.append(tbl_header)
     lines.append("-" * len(tbl_header))
@@ -879,9 +879,9 @@ def format_covariance_report(cov_data: Dict[str, Any]) -> str:
         lines.append("".join(row_cols))
     lines.append("")
 
-    # --- 4. Таблица ковариаций пар слоёв для IPC (уникальные пары i <= j) ---
+    # --- 4. Table of layer-pair covariances for IPC (unique pairs i <= j) ---
     lines.append("-" * 130)
-    lines.append(f"4. Таблица ковариаций пар слоёв IPC в одну строку на эпоху (уникальные пары i <= j):")
+    lines.append(f"4. Table of layer-pair covariances for IPC as a row per epoch (unique pairs i <= j):")
     lines.append("-" * 130)
     lines.append(tbl_header)
     lines.append("-" * len(tbl_header))
@@ -895,21 +895,21 @@ def format_covariance_report(cov_data: Dict[str, Any]) -> str:
         lines.append("".join(row_cols))
     lines.append("")
 
-    # --- 5. Расшифровка обозначений ---
+    # --- 5. Notation legend ---
     lines.append("=" * 130)
-    lines.append("РАСШИФРОВКА ОБОЗНАЧЕНИЙ:")
+    lines.append("NOTATION LEGEND:")
     lines.append("=" * 130)
-    lines.append("  t               : Номер эпохи претренирования Stage 1 (source pretraining epoch).")
-    lines.append("  Cov_PC row      : Все 36 элементов матрицы ковариации исходных PC между слоями на эпохе t, записанные в строку.")
-    lines.append("  Cov_IPC row     : Все 36 элементов матрицы ковариации IPC между слоями на эпохе t, записанные в строку.")
-    lines.append("                    Порядок элементов в строке: строка 1 (conv1 с conv1..conv6), ..., строка L (conv6 с conv1..conv6).")
-    lines.append("  c(ci,cj)        : Выборочная ковариация между слоями conv_i и conv_j по B bootstrap-репликациям:")
+    lines.append("  t               : Stage 1 (source) pretraining epoch number.")
+    lines.append("  Cov_PC row      : All 36 elements of the original-PC interlayer covariance matrix at epoch t, written as a row.")
+    lines.append("  Cov_IPC row     : All 36 elements of the IPC interlayer covariance matrix at epoch t, written as a row.")
+    lines.append("                    Element order in the row: row 1 (conv1 with conv1..conv6), ..., row L (conv6 with conv1..conv6).")
+    lines.append("  c(ci,cj)        : Sample covariance between layers conv_i and conv_j over B bootstrap replications:")
     lines.append("                    c(ci,cj) = (1/B) * sum_{b=1}^B (X_i^(b) - mean_X_i) * (X_j^(b) - mean_X_j).")
-    lines.append("  c(ci,ci)        : Диагональные элементы матрицы — выборочные дисперсии слоёв Var(X_i) = (SE(X_i))^2.")
-    lines.append("  Var(mu_PC/IPC)  : Дисперсия среднего уровня сети: Var(mu) = (1 / L^2) * sum_{i,j} Cov(X_i, X_j).")
-    lines.append("  SE(mu_PC/IPC)   : Стандартная ошибка среднего уровня: SE(mu) = sqrt(Var(mu)) (в точности совпадает с SE в столбцах mu_PC / mu_IPC).")
+    lines.append("  c(ci,ci)        : Diagonal elements - layer sample variances Var(X_i) = (SE(X_i))^2.")
+    lines.append("  Var(mu_PC/IPC)  : Variance of the network mean level: Var(mu) = (1 / L^2) * sum_{i,j} Cov(X_i, X_j).")
+    lines.append("  SE(mu_PC/IPC)   : Standard error of the mean level: SE(mu) = sqrt(Var(mu)) (exactly matches SE in the mu_PC / mu_IPC columns).")
     lines.append("=" * 130)
-    lines.append("Конец отчёта по матрицам ковариации PC и IPC.")
+    lines.append("End of the PC and IPC covariance-matrix report.")
     lines.append("=" * 130)
 
     return "\n".join(lines)
@@ -920,7 +920,7 @@ def save_covariance_report(
     log_dir: str,
     basename: str = "pc_ipc_covariance_report",
 ) -> Dict[str, str]:
-    """Сохраняет отчёт по ковариациям в log_dir (.txt, .json, и .csv для PC и IPC)."""
+    """Saves the covariance report to log_dir (.txt, .json, and .csv for PC and IPC)."""
     os.makedirs(log_dir, exist_ok=True)
     txt_path = os.path.join(log_dir, f"{basename}.txt")
     json_path = os.path.join(log_dir, f"{basename}.json")
@@ -939,7 +939,7 @@ def save_covariance_report(
     L = cov_data["n_layers"]
     epochs = cov_data["epochs"]
 
-    # Сохранение таблицы ковариаций PC в CSV
+    # Save the PC covariance table to CSV
     with open(pc_csv_path, "w", newline="", encoding="utf-8") as f:
         fieldnames = ["epoch"] + [f"cov_{layers[i]}_{layers[j]}" for i in range(L) for j in range(L)] + ["var_mu_pc", "se_mu_pc"]
         writer = csv.DictWriter(f, fieldnames=fieldnames)
@@ -950,7 +950,7 @@ def save_covariance_report(
             row.update(st["cov_pairs"])
             writer.writerow(row)
 
-    # Сохранение таблицы ковариаций IPC в CSV
+    # Save the IPC covariance table to CSV
     with open(ipc_csv_path, "w", newline="", encoding="utf-8") as f:
         fieldnames = ["epoch"] + [f"cov_{layers[i]}_{layers[j]}" for i in range(L) for j in range(L)] + ["var_mu_ipc", "se_mu_ipc"]
         writer = csv.DictWriter(f, fieldnames=fieldnames)
@@ -976,7 +976,7 @@ def compute_and_save_covariance(
     ddof: int = 0,
     basename: str = "pc_ipc_covariance_report",
 ) -> Dict[str, Any]:
-    """Точка входа: вычисляет матрицы ковариации PC и IPC, форматирует, печатает и сохраняет отчёт."""
+    """Entry point: computes PC and IPC covariance matrices, formats, prints and saves the report."""
     if csv_path is None:
         csv_path = os.path.join(log_dir, "pc_ipc_layer_profiles.csv")
 
@@ -984,22 +984,22 @@ def compute_and_save_covariance(
     paths = save_covariance_report(cov_data, log_dir=log_dir, basename=basename)
 
     print(paths["text"])
-    print(f"\nОтчёт по ковариациям сохранён: {paths['txt_path']}")
-    print(f"Отчёт по ковариациям (JSON):   {paths['json_path']}")
-    print(f"Таблица ковариаций PC (CSV):   {paths['pc_csv_path']}")
-    print(f"Таблица ковариаций IPC (CSV):  {paths['ipc_csv_path']}")
+    print(f"\nCovariance report saved: {paths['txt_path']}")
+    print(f"Covariance report (JSON):   {paths['json_path']}")
+    print(f"PC covariance table (CSV):   {paths['pc_csv_path']}")
+    print(f"IPC covariance table (CSV):  {paths['ipc_csv_path']}")
 
     return {"cov_data": cov_data, "paths": paths, "text": paths["text"]}
 
 
 # =============================================================================
-# Расчёт матриц корреляции PC и IPC по эпохам (запись матрицы в строку)
+# Computation of PC and IPC correlation matrices per epoch (matrix written to a row)
 # =============================================================================
 
 def compute_pc_ipc_correlation(
     csv_path: str,
 ) -> Dict[str, Any]:
-    """Вычисляет матрицы корреляции слоёв для исходных PC и для IPC по бутстрап-выборкам для каждой эпохи."""
+    """Computes per-epoch interlayer correlation matrices for original PC and for IPC over bootstrap samples."""
     data = load_pc_ipc_csv(csv_path)
     layers = data["layer_names"]
     epochs = data["epochs"]
@@ -1078,7 +1078,7 @@ def compute_pc_ipc_correlation(
 
 
 def format_correlation_report(corr_data: Dict[str, Any]) -> str:
-    """Форматирует отчёт по матрицам корреляции PC и IPC: запись каждой матрицы в строку на эпоху."""
+    """Formats the correlation-matrix report: each matrix written to one row per epoch."""
     lines: List[str] = []
     layers = corr_data["layer_names"]
     L = corr_data["n_layers"]
@@ -1087,22 +1087,22 @@ def format_correlation_report(corr_data: Dict[str, Any]) -> str:
     B = corr_data["pc"][str(epochs[0])]["n_replications"] if epochs else 0
 
     lines.append("=" * 130)
-    lines.append("ОТЧЁТ: МЕЖСЛОЙНЫЕ МАТРИЦЫ КОРРЕЛЯЦИИ PC И IPC ПО ЭПОХАМ (по bootstrap-выборкам)")
+    lines.append("REPORT: INTERLAYER CORRELATION MATRICES OF PC AND IPC BY EPOCH (over bootstrap samples)")
     lines.append("=" * 130)
-    lines.append(f"Слои: {', '.join(layers)} (L = {L});  Размер каждой матрицы: {L}x{L} = {L*L} элементов")
-    lines.append(f"Число bootstrap-репликаций: B = {B};  Число внедиагональных пар: {len(off_diag_pairs)}")
-    lines.append(f"Эпохи: {epochs}")
+    lines.append(f"Layers: {', '.join(layers)} (L = {L});  Size of each matrix: {L}x{L} = {L*L} elements")
+    lines.append(f"Number of bootstrap replications: B = {B};  Number of off-diagonal pairs: {len(off_diag_pairs)}")
+    lines.append(f"Epochs: {epochs}")
     lines.append("")
-    lines.append("Физический смысл корреляционной матрицы слоёв:")
+    lines.append("Physical meaning of the interlayer correlation matrix:")
     lines.append("  r_{i,j} = Cov(X_i, X_j) / sqrt(Var(X_i) * Var(X_j))")
-    lines.append("  Высокая средняя межслойная корреляция (mean_r ~ 0.85-0.90) показывает, что слои сети")
-    lines.append("  сдвигаются в bootstrap-выборках практически синфазно. Это объясняет, почему погрешность")
-    lines.append("  общего уровня mu_PC велика, а центрированный профиль delta_PC определяется в 3 раза точнее.")
+    lines.append("  High mean interlayer correlation (mean_r ~ 0.85-0.90) shows that the network layers")
+    lines.append("  move almost in phase across bootstrap samples. This explains why the uncertainty")
+    lines.append("  of the overall level mu_PC is large, while the centered profile delta_PC is determined ~3x more precisely.")
     lines.append("")
 
-    # --- 1. Матрица корреляции PC в одну строку для каждой эпохи ---
+    # --- 1. PC correlation matrix as one row per epoch ---
     lines.append("-" * 130)
-    lines.append(f"1. Матрица корреляции исходных PC в строку для каждой эпохи (векторный вид: все {L*L} элементов):")
+    lines.append(f"1. Correlation matrix of original PC as a row per epoch (vector view: all {L*L} elements):")
     lines.append("-" * 130)
     for ep in epochs:
         st = corr_data["pc"][str(ep)]
@@ -1113,9 +1113,9 @@ def format_correlation_report(corr_data: Dict[str, Any]) -> str:
         )
     lines.append("")
 
-    # --- 2. Матрица корреляции IPC в одну строку для каждой эпохи ---
+    # --- 2. IPC correlation matrix as one row per epoch ---
     lines.append("-" * 130)
-    lines.append(f"2. Матрица корреляции IPC в строку для каждой эпохи (векторный вид: все {L*L} элементов):")
+    lines.append(f"2. Correlation matrix of IPC as a row per epoch (vector view: all {L*L} elements):")
     lines.append("-" * 130)
     for ep in epochs:
         st = corr_data["ipc"][str(ep)]
@@ -1126,7 +1126,7 @@ def format_correlation_report(corr_data: Dict[str, Any]) -> str:
         )
     lines.append("")
 
-    # --- 3. Таблица парных корреляций слоёв для PC (15 уникальных пар i < j) ---
+    # --- 3. Table of layer-pair correlations for PC (15 unique pairs i < j) ---
     header_cols = [f"{'t':>4} | "]
     for l1, l2 in off_diag_pairs:
         idx1 = l1.replace("conv", "c")
@@ -1138,7 +1138,7 @@ def format_correlation_report(corr_data: Dict[str, Any]) -> str:
     tbl_header = "".join(header_cols)
 
     lines.append("-" * 130)
-    lines.append(f"3. Таблица парных корреляций слоёв исходных PC в одну строку на эпоху (уникальные пары i < j):")
+    lines.append(f"3. Table of layer-pair correlations for original PC as a row per epoch (unique pairs i < j):")
     lines.append("-" * 130)
     lines.append(tbl_header)
     lines.append("-" * len(tbl_header))
@@ -1153,9 +1153,9 @@ def format_correlation_report(corr_data: Dict[str, Any]) -> str:
         lines.append("".join(row_cols))
     lines.append("")
 
-    # --- 4. Таблица парных корреляций слоёв для IPC (15 уникальных пар i < j) ---
+    # --- 4. Table of layer-pair correlations for IPC (15 unique pairs i < j) ---
     lines.append("-" * 130)
-    lines.append(f"4. Таблица парных корреляций слоёв IPC в одну строку на эпоху (уникальные пары i < j):")
+    lines.append(f"4. Table of layer-pair correlations for IPC as a row per epoch (unique pairs i < j):")
     lines.append("-" * 130)
     lines.append(tbl_header)
     lines.append("-" * len(tbl_header))
@@ -1170,20 +1170,20 @@ def format_correlation_report(corr_data: Dict[str, Any]) -> str:
         lines.append("".join(row_cols))
     lines.append("")
 
-    # --- 5. Расшифровка обозначений ---
+    # --- 5. Notation legend ---
     lines.append("=" * 130)
-    lines.append("РАСШИФРОВКА ОБОЗНАЧЕНИЙ:")
+    lines.append("NOTATION LEGEND:")
     lines.append("=" * 130)
-    lines.append("  t               : Номер эпохи претренирования Stage 1 (source pretraining epoch).")
-    lines.append("  Corr_PC row     : Все 36 элементов матрицы парной корреляции исходных PC между слоями на эпохе t (в одну строку).")
-    lines.append("  Corr_IPC row    : Все 36 элементов матрицы парной корреляции IPC между слоями на эпохе t (в одну строку).")
-    lines.append("                    Порядок элементов в строке: строка 1 (conv1 с conv1..conv6), ..., строка L (conv6 с conv1..conv6).")
-    lines.append("  r(ci,cj)        : Парный коэффициент корреляции Пирсона между слоями conv_i и conv_j по B bootstrap-репликациям:")
+    lines.append("  t               : Stage 1 (source) pretraining epoch number.")
+    lines.append("  Corr_PC row     : All 36 elements of the original-PC interlayer correlation matrix at epoch t (as one row).")
+    lines.append("  Corr_IPC row    : All 36 elements of the IPC interlayer correlation matrix at epoch t (as one row).")
+    lines.append("                    Element order in the row: row 1 (conv1 with conv1..conv6), ..., row L (conv6 with conv1..conv6).")
+    lines.append("  r(ci,cj)        : Pairwise Pearson correlation coefficient between layers conv_i and conv_j over B bootstrap replications:")
     lines.append("                    r(ci,cj) = Cov(X_i, X_j) / (std(X_i) * std(X_j)).")
-    lines.append("  mean_r          : Средний коэффициент корреляции по всем 15 внедиагональным парам слоёв (i < j).")
-    lines.append("  min_r / max_r   : Минимальная и максимальная парная корреляция между слоями на данной эпохе.")
+    lines.append("  mean_r          : Mean correlation coefficient over all 15 off-diagonal layer pairs (i < j).")
+    lines.append("  min_r / max_r   : Minimum and maximum pairwise interlayer correlation at the given epoch.")
     lines.append("=" * 130)
-    lines.append("Конец отчёта по матрицам корреляции PC и IPC.")
+    lines.append("End of the PC and IPC correlation-matrix report.")
     lines.append("=" * 130)
 
     return "\n".join(lines)
@@ -1194,7 +1194,7 @@ def save_correlation_report(
     log_dir: str,
     basename: str = "pc_ipc_correlation_report",
 ) -> Dict[str, str]:
-    """Сохраняет отчёт по корреляциям в log_dir (.txt, .json, и .csv для PC и IPC)."""
+    """Saves the correlation report to log_dir (.txt, .json, and .csv for PC and IPC)."""
     os.makedirs(log_dir, exist_ok=True)
     txt_path = os.path.join(log_dir, f"{basename}.txt")
     json_path = os.path.join(log_dir, f"{basename}.json")
@@ -1255,7 +1255,7 @@ def compute_and_save_correlation(
     csv_path: Optional[str] = None,
     basename: str = "pc_ipc_correlation_report",
 ) -> Dict[str, Any]:
-    """Точка входа: вычисляет матрицы корреляции PC и IPC, форматирует, печатает и сохраняет отчёт."""
+    """Entry point: computes PC and IPC correlation matrices, formats, prints and saves the report."""
     if csv_path is None:
         csv_path = os.path.join(log_dir, "pc_ipc_layer_profiles.csv")
 
@@ -1263,27 +1263,27 @@ def compute_and_save_correlation(
     paths = save_correlation_report(corr_data, log_dir=log_dir, basename=basename)
 
     print(paths["text"])
-    print(f"\nОтчёт по корреляциям сохранён: {paths['txt_path']}")
-    print(f"Отчёт по корреляциям (JSON):   {paths['json_path']}")
-    print(f"Таблица корреляций PC (CSV):   {paths['pc_csv_path']}")
-    print(f"Таблица корреляций IPC (CSV):  {paths['ipc_csv_path']}")
+    print(f"\nCorrelation report saved: {paths['txt_path']}")
+    print(f"Correlation report (JSON):   {paths['json_path']}")
+    print(f"PC correlation table (CSV):   {paths['pc_csv_path']}")
+    print(f"IPC correlation table (CSV):  {paths['ipc_csv_path']}")
 
     return {"corr_data": corr_data, "paths": paths, "text": paths["text"]}
 
 
 
 # =============================================================================
-# Расчёт разности Top-1 и Top-2 слоёв и ошибок (наивной и с учётом корреляции)
+# Computation of the Top-1 vs Top-2 layer difference and errors (naive and correlation-aware)
 # =============================================================================
 
 def _layer_to_num(name: str, layers: List[str]) -> int:
-    """Извлекает целочисленный номер слоя (например, 'conv1' -> 1)."""
+    """Extracts the integer layer number (e.g., 'conv1' -> 1)."""
     digits = "".join(c for c in name if c.isdigit())
     return int(digits) if digits else (layers.index(name) + 1)
 
 
 def _swap_prob_from_snr(snr: float, diff: float, se: float) -> float:
-    """Вероятность того, что Top-2 окажется >= Top-1 (смена мест слоёв)."""
+    """Probability that Top-2 will be >= Top-1 (layer rank swap)."""
     if se <= 0.0:
         if diff > 0.0:
             return 0.0
@@ -1297,20 +1297,20 @@ def compute_top1_top2_difference(
     csv_path: str,
     ddof: int = 0,
 ) -> Dict[str, Any]:
-    """Находит для каждой эпохи максимальное значение (Top-1) и второе по величине (Top-2)
-    среди слоёв для исходных PC и для IPC.
+    """For each epoch, finds the maximum value (Top-1) and the second largest (Top-2)
+    across layers for original PC and for IPC.
 
-    Вычисляет:
-      - разность: diff = val_top1 - val_top2
-      - наивную ошибку: se_naive = sqrt(var1 + var2)
-      - ошибку с учётом корреляции: se_corr = sqrt(var1 + var2 - 2 * cov12)
-      - отношение разности к ошибкам (SNR / t-статистика):
+    Computes:
+      - difference: diff = val_top1 - val_top2
+      - naive error: se_naive = sqrt(var1 + var2)
+      - correlation-aware error: se_corr = sqrt(var1 + var2 - 2 * cov12)
+      - difference-to-error ratio (SNR / t-statistic):
           snr_naive = diff / se_naive
           snr_corr  = diff / se_corr
-      - вероятность смены мест Top-1 и Top-2:
+      - probability of Top-1 and Top-2 rank swap:
           p_swap_naive = Phi(-snr_naive)
           p_swap_corr  = Phi(-snr_corr)
-      - коэффициент уточнения (выигрыша): gain_factor = se_naive / se_corr
+      - refinement (gain) factor: gain_factor = se_naive / se_corr
     """
     data = load_pc_ipc_csv(csv_path)
     layers = data["layer_names"]
@@ -1433,7 +1433,7 @@ def compute_top1_top2_difference(
 
 
 def format_top1_top2_difference_report(diff_data: Dict[str, Any]) -> str:
-    """Форматирует отчёт по разности Top-1 и Top-2 слоёв: ошибки, SNR и вероятность смены мест."""
+    """Formats the Top-1 vs Top-2 layer difference report: errors, SNR and rank-swap probability."""
     lines: List[str] = []
     layers = diff_data["layer_names"]
     epochs = diff_data["epochs"]
@@ -1448,22 +1448,22 @@ def format_top1_top2_difference_report(diff_data: Dict[str, Any]) -> str:
     divider = "-" * len(header_cols)
 
     lines.append("=" * len(header_cols))
-    lines.append("ОТЧЁТ: СТАТИСТИЧЕСКИЙ АНАЛИЗ РАЗНОСТИ TOP-1 И TOP-2 СЛОЁВ ДЛЯ PC И IPC (ПО ЭПОХАМ)")
+    lines.append("REPORT: STATISTICAL ANALYSIS OF TOP-1 vs TOP-2 LAYER DIFFERENCE FOR PC AND IPC (BY EPOCH)")
     lines.append("=" * len(header_cols))
-    lines.append(f"Слои: {', '.join(layers)} (L = {len(layers)});  Число bootstrap-репликаций: B = {B};  Эпохи: {epochs}")
+    lines.append(f"Layers: {', '.join(layers)} (L = {len(layers)});  Number of bootstrap replications: B = {B};  Epochs: {epochs}")
     lines.append("")
-    lines.append("Математические формулы расчёта:")
-    lines.append("  1. Разность средних:     Diff = Val(Top-1) - Val(Top-2) = X_1 - X_2 >= 0")
-    lines.append("  2. 'Наивная' ошибка:     SE_naive = sqrt(Var(X_1) + Var(X_2)) = sqrt(s_1^2 + s_2^2)  [без учёта корреляции]")
-    lines.append("  3. Ошибка с корреляцией: SE_corr = sqrt(Var(X_1) + Var(X_2) - 2 * Cov(X_1, X_2)) = sqrt(s_1^2 + s_2^2 - 2*r_12*s_1*s_2)")
-    lines.append("  4. Отношение разности к ошибкам (SNR): SNR_naive = Diff / SE_naive;  SNR_corr = Diff / SE_corr")
-    lines.append("  5. Вероятность смены мест: P_swap = Phi(-SNR) = 0.5 * erfc(SNR / sqrt(2))")
-    lines.append("  6. Коэффициент выигрыша:  Gain = SE_naive / SE_corr = SNR_corr / SNR_naive")
+    lines.append("Mathematical formulas:")
+    lines.append("  1. Difference of means:   Diff = Val(Top-1) - Val(Top-2) = X_1 - X_2 >= 0")
+    lines.append("  2. 'Naive' error:        SE_naive = sqrt(Var(X_1) + Var(X_2)) = sqrt(s_1^2 + s_2^2)  [ignoring correlation]")
+    lines.append("  3. Correlation-aware error: SE_corr = sqrt(Var(X_1) + Var(X_2) - 2 * Cov(X_1, X_2)) = sqrt(s_1^2 + s_2^2 - 2*r_12*s_1*s_2)")
+    lines.append("  4. Difference-to-error ratio (SNR): SNR_naive = Diff / SE_naive;  SNR_corr = Diff / SE_corr")
+    lines.append("  5. Rank-swap probability: P_swap = Phi(-SNR) = 0.5 * erfc(SNR / sqrt(2))")
+    lines.append("  6. Gain factor:          Gain = SE_naive / SE_corr = SNR_corr / SNR_naive")
     lines.append("")
 
-    # --- 1. Таблица для PC ---
+    # --- 1. Table for PC ---
     lines.append("=" * len(header_cols))
-    lines.append("1. ПРОЕКЦИОННАЯ КОРРЕЛЯЦИЯ (PC) — РАЗНОСТЬ TOP-1 И TOP-2 СЛОЁВ ПО ЭПОХАМ:")
+    lines.append("1. PROJECTION CORRELATION (PC) - TOP-1 vs TOP-2 LAYER DIFFERENCE BY EPOCH:")
     lines.append("=" * len(header_cols))
     lines.append(header_cols)
     lines.append(divider)
@@ -1481,9 +1481,9 @@ def format_top1_top2_difference_report(diff_data: Dict[str, Any]) -> str:
         )
     lines.append("")
 
-    # --- 2. Таблица для IPC ---
+    # --- 2. Table for IPC ---
     lines.append("=" * len(header_cols))
-    lines.append("2. ИНВЕРСНАЯ ПРОЕКЦИОННАЯ КОРРЕЛЯЦИЯ (IPC) — РАЗНОСТЬ TOP-1 И TOP-2 СЛОЁВ ПО ЭПОХАМ:")
+    lines.append("2. INVERSE PROJECTION CORRELATION (IPC) - TOP-1 vs TOP-2 LAYER DIFFERENCE BY EPOCH:")
     lines.append("=" * len(header_cols))
     lines.append(header_cols)
     lines.append(divider)
@@ -1509,7 +1509,7 @@ def save_top1_top2_difference_report(
     log_dir: str,
     basename: str = "top1_top2_diff_report",
 ) -> Dict[str, str]:
-    """Сохраняет отчёт по разности Top-1 и Top-2 в log_dir (.txt, .json, и .csv для PC и IPC)."""
+    """Saves the Top-1 vs Top-2 report to log_dir (.txt, .json, and .csv for PC and IPC)."""
     os.makedirs(log_dir, exist_ok=True)
     txt_path = os.path.join(log_dir, f"{basename}.txt")
     json_path = os.path.join(log_dir, f"{basename}.json")
@@ -1578,8 +1578,8 @@ def compute_and_save_top1_top2_difference(
     ddof: int = 0,
     basename: str = "top1_top2_diff_report",
 ) -> Dict[str, Any]:
-    """Точка входа: вычисляет разность Top-1 и Top-2 слоёв, ошибки (наивную и с корреляцией),
-    SNR, форматирует, печатает и сохраняет отчёт."""
+    """Entry point: computes the Top-1 vs Top-2 layer difference, errors (naive and correlation-aware),
+    SNR, formats, prints and saves the report."""
     if csv_path is None:
         csv_path = os.path.join(log_dir, "pc_ipc_layer_profiles.csv")
 
@@ -1587,9 +1587,9 @@ def compute_and_save_top1_top2_difference(
     paths = save_top1_top2_difference_report(diff_data, log_dir=log_dir, basename=basename)
 
     print(paths["text"])
-    print(f"\nОтчёт по разности Top-1 и Top-2 сохранён: {paths['txt_path']}")
-    print(f"Отчёт по разности Top-1 и Top-2 (JSON):   {paths['json_path']}")
-    print(f"Таблица разности PC (CSV):                {paths['pc_csv_path']}")
-    print(f"Таблица разности IPC (CSV):               {paths['ipc_csv_path']}")
+    print(f"\nTop-1 vs Top-2 report saved: {paths['txt_path']}")
+    print(f"Top-1 vs Top-2 report (JSON):   {paths['json_path']}")
+    print(f"PC difference table (CSV):                {paths['pc_csv_path']}")
+    print(f"IPC difference table (CSV):               {paths['ipc_csv_path']}")
 
     return {"diff_data": diff_data, "paths": paths, "text": paths["text"]}

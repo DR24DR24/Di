@@ -303,19 +303,19 @@ def _get_data_dimensions(
     Y: torch.Tensor
 ) -> Tuple[int, int, int]:
     """
-    Вычислить размерности данных для проекционной корреляции.
+    Compute data dimensions for projection correlation.
 
-    Параметры
+    Parameters
     ---------
     X : torch.Tensor
-        Матрица признаков (уже приведённая к 2D, если была 1D).
+        Feature matrix (already converted to 2D if it was 1D).
     Y : torch.Tensor
-        Матрица целевых значений (может быть 1D или 2D).
+        Target matrix (may be 1D or 2D).
 
-    Возвращает
+    Returns
     -------
     Tuple[int, int, int]
-        (n, p, q) — число образцов, число признаков в X, число целей в Y.
+        (n, p, q) - number of samples, number of features in X, number of targets in Y.
     """
     n = X.shape[0]
     p = X.shape[1] if X.dim() == 2 else 1
@@ -461,69 +461,69 @@ def save_experiment_results(
     pc_filename_suffix: str = "pc",
 ) -> Dict[str, str]:
     """
-    Сохраняет результаты эксперимента (матрицы X, Y и скалярную проекционную корреляцию PC)
-    в файлы с меткой времени в имени.
+    Saves experiment results (matrices X, Y and the scalar projection correlation PC)
+    to files with a timestamp in the name.
 
-    Параметры
+    Parameters
     ----------
     experiment_name : str
-        Имя эксперимента, используется в имени файлов.
+        Experiment name, used in the file names.
     X : numpy.ndarray or torch.Tensor
-        Матрица признаков/входных данных.
+        Feature/input data matrix.
     Y : numpy.ndarray or torch.Tensor
-        Матрица целевых значений/меток.
+        Target/label matrix.
     pc : float
-        Скалярное значение проекционной корреляции.
+        Scalar value of the projection correlation.
     output_dir : str, default "results"
-        Папка для сохранения файлов.
+        Folder for saving the files.
     pc_filename_suffix : str, default "pc"
-        Суффикс для имени файла с PC.
+        Suffix for the PC file name.
 
-    Возвращает
+    Returns
     -------
     Dict[str, str]
-        Словарь с путями к сохранённым файлам: {'x': ..., 'y': ..., 'pc': ...}
+        Dictionary with paths to the saved files: {'x': ..., 'y': ..., 'pc': ...}
 
-    Примеры имён файлов (experiment_name="layer_selection", timestamp="20261109_195329"):
+    Example file names (experiment_name="layer_selection", timestamp="20261109_195329"):
         results/layer_selection_20261109_195329_x.csv
         results/layer_selection_20261109_195329_y.csv
         results/layer_selection_20261109_195329_pc.txt
     """
-    # Генерация метки времени YYYYMMDD_HHMMSS
+    # Generate the timestamp YYYYMMDD_HHMMSS
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
-    # Создание папки для сохранения, если не существует
+    # Create the save folder if it does not exist
     os.makedirs(output_dir, exist_ok=True)
 
-    # Вспомогательная функция: тензор -> numpy, иначе как есть
+    # Helper: tensor -> numpy, otherwise as is
     def _to_numpy(arr):
         if isinstance(arr, torch.Tensor):
             return arr.detach().cpu().numpy()
         return np.asarray(arr)
 
-    # Преобразование X и Y к numpy
+    # Convert X and Y to numpy
     X_np = _to_numpy(X)
     Y_np = _to_numpy(Y)
 
-    # Если 1D-массив (n,), привести к (n, 1) — сохранить одним столбцом
+    # If 1D array (n,), reshape to (n, 1) - save as a single column
     if X_np.ndim == 1:
         X_np = X_np.reshape(-1, 1)
     if Y_np.ndim == 1:
         Y_np = Y_np.reshape(-1, 1)
 
-    # Имена файлов
+    # File names
     base = f"{experiment_name}_{timestamp}"
     x_path = os.path.join(output_dir, f"{base}_x.csv")
     y_path = os.path.join(output_dir, f"{base}_y.csv")
     pc_path = os.path.join(output_dir, f"{base}_{pc_filename_suffix}.txt")
 
-    # Сохранение X и Y в CSV (разделитель запятая, кодировка UTF-8)
+    # Save X and Y to CSV (comma separator, UTF-8 encoding)
     with open(x_path, "w", encoding="utf-8") as f:
         np.savetxt(f, X_np, delimiter=",", fmt="%.10f")
     with open(y_path, "w", encoding="utf-8") as f:
         np.savetxt(f, Y_np, delimiter=",", fmt="%.10f")
 
-    # Сохранение PC в отдельный текстовый файл
+    # Save PC to a separate text file
     with open(pc_path, "w", encoding="utf-8") as f:
         f.write(f"PC = {pc:.10f}\n")
 

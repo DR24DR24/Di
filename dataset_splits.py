@@ -77,7 +77,7 @@ def split_cifar_imbalance(cifar_train_data: torch.Tensor,
     src_y = torch.tensor([source_map[lbl.item()] for lbl in src_y_raw], dtype=torch.long)
     tgt_y = torch.tensor([target_map[lbl.item()] for lbl in tgt_y_raw], dtype=torch.long)
 
-    # Стратифицированное разбиение для Source
+    # Stratified split for Source
     src_train_x, src_test_x, src_train_y, src_test_y = train_test_split(
         src_x.numpy(), src_y.numpy(),
         train_size=source_train_samples,
@@ -89,7 +89,7 @@ def split_cifar_imbalance(cifar_train_data: torch.Tensor,
     src_train_y = torch.from_numpy(src_train_y).long()
     src_test_y = torch.from_numpy(src_test_y).long()
 
-    # Стратифицированное разбиение для Target
+    # Stratified split for Target
     tgt_train_x, tgt_test_x, tgt_train_y, tgt_test_y = train_test_split(
         tgt_x.numpy(), tgt_y.numpy(),
         train_size=target_train_samples,
@@ -272,41 +272,41 @@ def create_ft_dataloaders_from_subsets(
     generator: Optional[torch.Generator] = None,
 ) -> Tuple[DataLoader, DataLoader]:
     """
-    Создаёт train и val DataLoader для дообучения (Fine-Tuning), используя в первую очередь
-    все уникальные данные из репликаций фиксированных подвыборок для PC и дополняя
-    стратифицированно из остатка target_train при необходимости.
+    Creates train and val DataLoaders for fine-tuning, using first of all
+    all unique data from the replications of fixed subsets for PC and supplementing
+    in a stratified way from the remainder of target_train if needed.
 
-    Итоговая выборка размера ft_sample_size стратифицированно делится на train и val.
-    Дубликаты между репликациями исключаются по индексам.
+    The final sample of size ft_sample_size is split into train and val in a stratified way.
+    Duplicates across replications are removed by index.
 
-    Параметры
+    Parameters
     ---------
     fixed_target_subsets : dict
-        Результат select_fixed_subsets: {sample_size: [rep0, rep1, ...]}.
+        Result of select_fixed_subsets: {sample_size: [rep0, rep1, ...]}.
     target_train_x, target_train_y : torch.Tensor
-        Полный target_train (все сэмплы для возможного дополнения).
+        Full target_train (all samples for possible supplementation).
     sample_size : int
-        Размер подвыборок для PC (ключ в fixed_target_subsets).
+        Subset size for PC (key in fixed_target_subsets).
     ft_sample_size : int, optional
-        Общий размер выборки для дообучения (train + val). Если None -> sample_size.
+        Total sample size for fine-tuning (train + val). If None -> sample_size.
     val_ratio : float
-        Доля валидационной выборки от итоговых ft_sample_size сэмплов (по умолчанию 0.2).
+        Validation fraction of the final ft_sample_size samples (default 0.2).
     batch_size : int
-        Размер батча для train DataLoader.
+        Batch size for the train DataLoader.
     val_batch_size : int, optional
-        Размер батча для val DataLoader. Если None -> batch_size.
+        Batch size for the val DataLoader. If None -> batch_size.
     seed : int, optional
-        Сид для воспроизводимости стратифицированных разбиений.
+        Seed for reproducibility of the stratified splits.
     generator : torch.Generator, optional
-        Генератор для перемешивания батчей в train DataLoader.
+        Generator for shuffling batches in the train DataLoader.
 
-    Возвращает
+    Returns
     --------
     Tuple[DataLoader, DataLoader]
-        (train_loader, val_loader) со стратифицированным разбиением.
+        (train_loader, val_loader) with a stratified split.
     """
     if not (0.0 < val_ratio < 1.0):
-        raise ValueError(f"val_ratio должен быть в интервале (0, 1), получено {val_ratio}")
+        raise ValueError(f"val_ratio must be in the range (0, 1), got {val_ratio}")
 
     if ft_sample_size is None:
         ft_sample_size = sample_size
@@ -315,7 +315,7 @@ def create_ft_dataloaders_from_subsets(
 
     rep_list = fixed_target_subsets[sample_size]
 
-    # 1. Собрать все данные и индексы из всех репликаций
+    # 1. Collect all data and indices from all replications
     x_all = []
     y_all = []
     indices_all = []
@@ -328,7 +328,7 @@ def create_ft_dataloaders_from_subsets(
     y_concat = torch.cat(y_all, dim=0)
     indices_concat = torch.cat(indices_all, dim=0)
 
-    # 2. Дедупликация по индексам (оставляем первое вхождение)
+    # 2. Deduplicate by indices (keep the first occurrence)
     seen = set()
     unique_mask = torch.zeros(len(indices_concat), dtype=torch.bool)
     for i, idx in enumerate(indices_concat.tolist()):
@@ -340,13 +340,13 @@ def create_ft_dataloaders_from_subsets(
     y_rep_unique = y_concat[unique_mask]
     used_indices = seen
 
-    # 3. Маска оставшихся сэмплов в полном target_train
+    # 3. Mask of remaining samples in the full target_train
     n_total = target_train_x.shape[0]
     remaining_mask = torch.ones(n_total, dtype=torch.bool)
     for idx in used_indices:
         remaining_mask[idx] = False
 
-    # 4. Формирование итоговой выборки размера ft_sample_size
+    # 4. Build the final sample of size ft_sample_size
     x_rep_np = x_rep_unique.cpu().numpy()
     y_rep_np = y_rep_unique.cpu().numpy()
 
@@ -378,14 +378,14 @@ def create_ft_dataloaders_from_subsets(
             x_add, y_add = x_rem, y_rem
         else:
             raise ValueError(
-                f"Недостаточно данных в target_train для добора {needed} сэмплов "
-                f"(доступно в остатке: {len(x_rem)})."
+                f"Not enough data in target_train to add {needed} samples "
+                f"(available in the remainder: {len(x_rem)})."
             )
 
         x_ft = np.concatenate([x_rep_np, x_add], axis=0)
         y_ft = np.concatenate([y_rep_np, y_add], axis=0)
 
-    # 5. Стратифицированное разбиение на train и val
+    # 5. Stratified split into train and val
     x_train, x_val, y_train, y_val = train_test_split(
         x_ft,
         y_ft,
